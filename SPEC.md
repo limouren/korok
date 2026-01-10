@@ -271,3 +271,41 @@ Interactive prompt with options:
 - [promptui](https://github.com/manifoldco/promptui) - Interactive prompts
 - [BurntSushi/toml](https://github.com/BurntSushi/toml) - TOML parsing
 - Git - shell out (requires git in PATH)
+
+### Technical Decisions
+
+**Project structure:**
+```
+korok/
+├── main.go
+├── cmd/                 # Cobra commands
+├── internal/
+│   ├── store/           # ~/.korok management, config parsing
+│   ├── git/             # Shell out to git
+│   ├── project/         # Detect name, discover files, manage .git/info/exclude
+│   └── symlink/         # Symlink operations
+```
+
+**Directory handling:**
+- Directories like `.cursor/` and `.claude/` are symlinked as a whole (not individual files)
+
+**Config file:**
+- Not created by default
+- If `~/.korok/config.toml` exists, it's read; otherwise built-in defaults are used
+- User creates manually when customization is needed
+
+**Current project detection:**
+- Walk up from cwd to find `.git/`
+- Read remotes, prefer: upstream → origin → first available
+- Extract repo name from URL
+
+**Commit message auto-generation:**
+- `korok commit` without `-m` generates message from changed projects
+- Example: `"Update client-foo"` or `"Update client-foo, client-bar"`
+
+**Error handling:**
+- Return errors up the call stack
+- Format user-facing messages at command level
+
+**Testing:**
+- Integration tests with real git in temp directories
