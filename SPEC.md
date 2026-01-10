@@ -27,6 +27,12 @@ korok add <file>           # Track a new file
 korok rm <file>            # Untrack file (keeps copy in project)
 korok list                 # List all managed projects
 korok path [project]       # Print store path (for: cd "$(korok path)")
+
+# Git convenience wrappers (run in ~/.korok)
+korok diff                 # Show uncommitted changes for current project
+korok commit [-m "msg"]    # Commit changes
+korok push                 # Push to remote
+korok pull                 # Pull from remote
 ```
 
 ## Store Structure
@@ -157,24 +163,46 @@ personal-proj    5 files
 - With argument: print specified project's store path
 - Useful for: `cd "$(korok path client-foo)"`
 
+### Git Convenience Wrappers
+
+Thin wrappers that run git commands in `~/.korok`. Users are expected to understand git.
+
+```bash
+korok diff              # git -C ~/.korok diff -- projects/<current-project>/
+korok commit [-m "..."] # git -C ~/.korok add -A && git commit
+korok push              # git -C ~/.korok push
+korok pull              # git -C ~/.korok pull
+```
+
+For complex operations (rebase, stash, merge conflicts, log), use:
+
+```bash
+cd "$(korok path)" && git status
+```
+
 ## Global Config (`~/.korok/config.toml`)
+
+Built-in patterns are hardcoded in the tool:
+
+```
+AGENTS.md, CLAUDE.md, .claude/, .cursor/,
+.github/copilot-instructions.md, .windsurfrules, .aider*
+```
+
+Users can override in config:
 
 ```toml
 [patterns]
-# Auto-discoverable file patterns
-discover = [
-  "AGENTS.md",
-  "CLAUDE.md",
-  ".claude/",
-  ".cursor/",
-  ".github/copilot-instructions.md",
-  ".windsurfrules",
-  ".aider*",
+# Add extra patterns to discover
+extra = [
+  ".my-custom-agent-config",
+  "ai-instructions.md",
 ]
 
-[git]
-# Auto-commit on changes (optional feature)
-auto_commit = false
+# Exclude specific built-in patterns
+exclude = [
+  ".aider*",
+]
 ```
 
 ## `.git/info/exclude` Management
@@ -198,7 +226,8 @@ src/frontend/AGENTS.md
 
 1. Run `git remote -v` to get remotes
 2. Extract repo name from remote URL (e.g., `git@github.com:org/client-foo.git` → `client-foo`)
-3. Use first remote's repo name, or allow override with `korok link custom-name`
+3. Prefer remotes in order: `upstream` → `origin` → first available
+4. Allow override with `korok link custom-name`
 
 ## Edge Cases
 
