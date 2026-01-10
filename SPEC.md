@@ -259,16 +259,15 @@ Interactive prompt with options:
 
 ## Implementation
 
-**Recommended: Rust or Go**
+**Language: Go**
 
 - Single portable binary
-- Good CLI libraries (clap for Rust, cobra for Go)
-- No runtime dependencies
-- Good filesystem and git integration
+- Fast compilation
+- Simple to maintain
 
 **Dependencies:**
 
-- Git (shelling out or libgit2)
-- Filesystem operations (symlinks, copy)
-- TOML parsing
-- Interactive prompts (dialoguer for Rust, promptui for Go)
+- [cobra](https://github.com/spf13/cobra) - CLI framework
+- [promptui](https://github.com/manifoldco/promptui) - Interactive prompts
+- [BurntSushi/toml](https://github.com/BurntSushi/toml) - TOML parsing
+- Git - shell out (requires git in PATH)
