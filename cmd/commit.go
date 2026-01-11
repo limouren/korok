@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/limouren/korok/internal/git"
@@ -15,7 +14,7 @@ var commitMessage string
 
 var commitCmd = &cobra.Command{
 	Use:   "commit",
-	Short: "Commit changes to the store",
+	Short: "Commit changes for current project",
 	RunE:  runCommit,
 }
 
@@ -33,18 +32,24 @@ func runCommit(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("store not initialized. Run 'krk init' first")
 	}
 
-	// Stage all changes
-	if err := git.Add(s.Path, "-A"); err != nil {
+	projectName, err := detectCurrentProject()
+	if err != nil {
+		return fmt.Errorf("not in a git repository or no remotes configured: %w", err)
+	}
+
+	// Stage changes for this project only
+	projectPath := fmt.Sprintf("projects/%s/", projectName)
+	if err := git.Add(s.Path, projectPath); err != nil {
 		return err
 	}
 
-	// Check if there are changes to commit
-	status, err := git.Status(s.Path, true)
+	// Check if there are staged changes to commit
+	hasStagedChanges, err := git.HasStagedChanges(s.Path)
 	if err != nil {
 		return err
 	}
 
-	if status == "" {
+	if !hasStagedChanges {
 		fmt.Println("Nothing to commit")
 		return nil
 	}
@@ -52,7 +57,7 @@ func runCommit(cmd *cobra.Command, args []string) error {
 	// Generate message if not provided
 	message := commitMessage
 	if message == "" {
-		message = generateCommitMessage(status)
+		message = generateCommitMessage(s.Path, projectName)
 	}
 
 	// Commit
@@ -64,38 +69,21 @@ func runCommit(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// generateCommitMessage creates a message based on changed projects
-func generateCommitMessage(status string) string {
-	projects := make(map[string]bool)
-
-	lines := strings.Split(status, "\n")
-	for _, line := range lines {
-		if len(line) < 4 {
-			continue
-		}
-
-		// Status format: "XY path" where X is index, Y is worktree
-		path := strings.TrimSpace(line[3:])
-
-		// Extract project name from path like "projects/foo/AGENTS.md"
-		if strings.HasPrefix(path, "projects/") {
-			parts := strings.Split(path, string(filepath.Separator))
-			if len(parts) >= 2 {
-				projects[parts[1]] = true
-			}
-		}
+// generateCommitMessage creates a message based on staged files
+func generateCommitMessage(storePath, projectName string) string {
+	files, err := git.StagedFiles(storePath)
+	if err != nil || len(files) == 0 {
+		return fmt.Sprintf("Update %s", projectName)
 	}
 
-	if len(projects) == 0 {
-		return "Update agent files"
-	}
-
-	// Sort project names for consistent messages
-	names := make([]string, 0, len(projects))
-	for name := range projects {
+	// Extract just the filenames (without project path prefix)
+	prefix := fmt.Sprintf("projects/%s/", projectName)
+	var names []string
+	for _, f := range files {
+		name := strings.TrimPrefix(f, prefix)
+		name = filepath.Base(name)
 		names = append(names, name)
 	}
-	sort.Strings(names)
 
-	return "Update " + strings.Join(names, ", ")
+	return fmt.Sprintf("Update %s: %s", projectName, strings.Join(names, ", "))
 }

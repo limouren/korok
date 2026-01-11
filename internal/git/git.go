@@ -160,3 +160,15 @@ func HasUnstagedChanges(dir string) (bool, error) {
 	}
 	return false, nil
 }
+
+// StagedFiles returns the list of staged file paths
+func StagedFiles(dir string) ([]string, error) {
+	output, err := Run(dir, "diff", "--cached", "--name-only")
+	if err != nil {
+		return nil, err
+	}
+	if output == "" {
+		return nil, nil
+	}
+	return strings.Split(output, "\n"), nil
+}
