@@ -44,5 +44,6 @@ func runInit(cmd *cobra.Command, args []string) error {
 	}
 
 	fmt.Println("Initialized korok store at", s.Path)
+	fmt.Println("\n🌳: \"Well, well...it's you. You finally decided to return.\"")
 	return nil
 }

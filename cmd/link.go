@@ -106,6 +106,9 @@ func runLink(cmd *cobra.Command, args []string) error {
 	}
 
 	fmt.Printf("\nLinked %d files for project '%s'\n", len(linkedFiles), projectName)
+	if len(linkedFiles) > 0 {
+		fmt.Println("\n🍃: \"Yahaha! You found me!\"")
+	}
 	return nil
 }
 

@@ -69,5 +69,6 @@ func runUnlink(cmd *cobra.Command, args []string) error {
 	}
 
 	fmt.Printf("\nUnlinked %d files (files remain in store)\n", len(trackedFiles))
+	fmt.Println("\n🍃: \"Buh-bye!\"")
 	return nil
 }
