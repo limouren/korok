@@ -172,3 +172,12 @@ func StagedFiles(dir string) ([]string, error) {
 	}
 	return strings.Split(output, "\n"), nil
 }
+
+// IsTracked returns true if the file is tracked by git
+func IsTracked(dir, path string) bool {
+	output, err := Run(dir, "ls-files", path)
+	if err != nil {
+		return false
+	}
+	return output != ""
+}

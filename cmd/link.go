@@ -10,6 +10,7 @@ import (
 	"github.com/limouren/korok/internal/project"
 	"github.com/limouren/korok/internal/store"
 	"github.com/limouren/korok/internal/symlink"
+	"github.com/limouren/korok/internal/ui"
 	"github.com/manifoldco/promptui"
 	"github.com/spf13/cobra"
 )
@@ -59,9 +60,20 @@ func runLink(cmd *cobra.Command, args []string) error {
 	patterns := cfg.EffectivePatterns()
 
 	// Discover files in project
-	localFiles, err := project.DiscoverFiles(repoRoot, patterns)
+	discoveredFiles, err := project.DiscoverFiles(repoRoot, patterns)
 	if err != nil {
 		return err
+	}
+
+	// Filter out files tracked by project git
+	var localFiles []string
+	for _, f := range discoveredFiles {
+		rel := project.RelPath(repoRoot, f)
+		if git.IsTracked(repoRoot, rel) {
+			fmt.Printf("  %s %s (tracked by git, skipping)\n", ui.Yellow("⊘"), rel)
+			continue
+		}
+		localFiles = append(localFiles, f)
 	}
 
 	// Get files already in store
@@ -97,7 +109,7 @@ func runLink(cmd *cobra.Command, args []string) error {
 		}
 
 		linkedFiles = append(linkedFiles, relPath)
-		fmt.Printf("  ✓ %s\n", relPath)
+		fmt.Printf("  %s %s\n", ui.Green("✓"), relPath)
 	}
 
 	// Update .git/info/exclude

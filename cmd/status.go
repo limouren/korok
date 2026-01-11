@@ -9,6 +9,7 @@ import (
 	"github.com/limouren/korok/internal/project"
 	"github.com/limouren/korok/internal/store"
 	"github.com/limouren/korok/internal/symlink"
+	"github.com/limouren/korok/internal/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -93,6 +94,10 @@ func runStatus(cmd *cobra.Command, args []string) error {
 		if symlink.IsSymlinkTo(d, filepath.Join(storePath, rel)) {
 			continue
 		}
+		// Skip files tracked by project git
+		if git.IsTracked(repoRoot, rel) {
+			continue
+		}
 		if !trackedSet[rel] {
 			untracked = append(untracked, rel)
 		}
@@ -101,7 +106,7 @@ func runStatus(cmd *cobra.Command, args []string) error {
 	if len(untracked) > 0 {
 		fmt.Println("Untracked (discoverable):")
 		for _, f := range untracked {
-			fmt.Printf("  + %s\n", f)
+			fmt.Printf("  %s %s\n", ui.Blue("+"), f)
 		}
 		fmt.Println()
 	}
@@ -116,17 +121,17 @@ func runStatus(cmd *cobra.Command, args []string) error {
 
 func getFileStatus(localPath, storePath string) string {
 	if symlink.IsBroken(localPath) {
-		return "!"
+		return ui.Red("!")
 	}
 
 	if symlink.IsSymlinkTo(localPath, storePath) {
-		return "✓"
+		return ui.Green("✓")
 	}
 
 	// Check if local exists but isn't a symlink
 	if _, err := os.Lstat(localPath); err == nil {
 		if !symlink.IsSymlink(localPath) {
-			return "~" // Modified or not a symlink
+			return ui.Yellow("~") // Modified or not a symlink
 		}
 	}
 
