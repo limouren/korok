@@ -5,16 +5,21 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
+	"github.com/limouren/korok/internal/fileset"
 	"github.com/limouren/korok/internal/git"
 	"github.com/limouren/korok/internal/project"
 	"github.com/limouren/korok/internal/store"
-	"github.com/limouren/korok/internal/symlink"
 	"github.com/limouren/korok/internal/ui"
 	"github.com/manifoldco/promptui"
 	"github.com/spf13/cobra"
 )
+
+var defaultSkipDirs = []string{
+	".git", "node_modules", "vendor", ".dart_tool", "build", ".build",
+}
 
 var linkCmd = &cobra.Command{
 	Use:   "link [name]",
@@ -62,60 +67,53 @@ func runLink(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-
 	patterns := cfg.EffectivePatterns()
 
-	// Discover files in project
-	discoveredFiles, err := project.DiscoverFiles(repoRoot, patterns)
+	// Collect both file sets
+	storeFiles, err := fileset.CollectStore(storePath)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to collect store files: %w", err)
 	}
 
-	// Filter out files tracked by project git
-	var localFiles []string
-	for _, f := range discoveredFiles {
-		rel := project.RelPath(repoRoot, f)
-		if git.IsTracked(repoRoot, rel) {
-			fmt.Printf("  %s %s (tracked by git, skipping)\n", ui.Yellow("⊘"), rel)
-			continue
+	projectFiles, err := fileset.Collect(repoRoot, patterns, defaultSkipDirs)
+	if err != nil {
+		return fmt.Errorf("failed to collect project files: %w", err)
+	}
+
+	// Filter out files tracked by git
+	for relPath := range projectFiles {
+		if git.IsTracked(repoRoot, relPath) {
+			fmt.Printf("  %s %s (tracked by git, skipping)\n", ui.Yellow("⊘"), relPath)
+			delete(projectFiles, relPath)
 		}
-		localFiles = append(localFiles, f)
 	}
 
-	// Get files already in store
-	storeFiles, err := project.ListStoreFiles(storePath)
-	if err != nil {
-		return err
-	}
+	// Compute states
+	states := fileset.ComputeStates(storeFiles, projectFiles, repoRoot, storePath)
 
-	// Build union of files to process
-	fileSet := make(map[string]bool)
-	for _, f := range localFiles {
-		rel := project.RelPath(repoRoot, f)
-		fileSet[rel] = true
-	}
-	for _, f := range storeFiles {
-		fileSet[f] = true
-	}
-
-	if len(fileSet) == 0 {
+	if len(states) == 0 {
 		fmt.Println("No agent files found to link")
 		return nil
 	}
 
+	// Sort for consistent output
+	sort.Slice(states, func(i, j int) bool {
+		return states[i].RelPath < states[j].RelPath
+	})
+
 	// Process each file
 	var linkedFiles []string
-	for relPath := range fileSet {
-		localPath := filepath.Join(repoRoot, relPath)
-		storeFilePath := filepath.Join(storePath, relPath)
+	for _, state := range states {
+		projectPath := filepath.Join(repoRoot, state.RelPath)
+		storeFilePath := filepath.Join(storePath, state.RelPath)
 
-		err := processFile(localPath, storeFilePath)
+		err := processState(state, projectPath, storeFilePath)
 		if err != nil {
-			return fmt.Errorf("failed to process %s: %w", relPath, err)
+			return fmt.Errorf("failed to process %s: %w", state.RelPath, err)
 		}
 
-		linkedFiles = append(linkedFiles, relPath)
-		fmt.Printf("  %s %s\n", ui.Green("✓"), relPath)
+		linkedFiles = append(linkedFiles, state.RelPath)
+		fmt.Printf("  %s %s\n", ui.Green("✓"), state.RelPath)
 	}
 
 	// Update .git/info/exclude
@@ -130,53 +128,39 @@ func runLink(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-func processFile(localPath, storePath string) error {
-	localExists := fileExists(localPath)
-	storeExists := fileExists(storePath)
-	localIsSymlink := symlink.IsSymlink(localPath)
-
-	// Already linked correctly
-	if localIsSymlink && symlink.IsSymlinkTo(localPath, storePath) {
+func processState(state fileset.State, projectPath, storePath string) error {
+	// Already linked - nothing to do
+	if state.IsLinked {
 		return nil
 	}
 
-	// Only in store - create symlink
-	if storeExists && !localExists {
-		return symlink.Create(storePath, localPath)
+	// Only in store - create symlink in project
+	if state.InStore && !state.InProject {
+		return fileset.CreateSymlink(storePath, projectPath)
 	}
 
-	// Only in project - move to store
-	if localExists && !storeExists && !localIsSymlink {
-		return symlink.MoveToStore(localPath, storePath)
+	// Only in project - move to store, create symlink
+	if state.InProject && !state.InStore {
+		return fileset.MoveToStore(projectPath, storePath)
 	}
 
-	// Both exist - check for conflict
-	if localExists && storeExists && !localIsSymlink {
-		same, err := filesEqual(localPath, storePath)
+	// Both exist but not linked - conflict
+	if state.InStore && state.InProject && !state.IsLinked {
+		same, err := filesEqual(projectPath, storePath)
 		if err != nil {
 			return err
 		}
 
 		if same {
 			// Same content - just create symlink
-			if err := os.RemoveAll(localPath); err != nil {
+			if err := os.RemoveAll(projectPath); err != nil {
 				return err
 			}
-			return symlink.Create(storePath, localPath)
+			return fileset.CreateSymlink(storePath, projectPath)
 		}
 
 		// Conflict - prompt user
-		return handleConflict(localPath, storePath)
-	}
-
-	// Local is a symlink pointing elsewhere - replace it
-	if localIsSymlink {
-		if err := os.Remove(localPath); err != nil {
-			return err
-		}
-		if storeExists {
-			return symlink.Create(storePath, localPath)
-		}
+		return handleConflict(projectPath, storePath)
 	}
 
 	return nil
@@ -205,13 +189,13 @@ func handleConflict(localPath, storePath string) error {
 			if err := os.RemoveAll(localPath); err != nil {
 				return err
 			}
-			return symlink.Create(storePath, localPath)
+			return fileset.CreateSymlink(storePath, localPath)
 
 		case 1: // Keep local
 			if err := os.RemoveAll(storePath); err != nil {
 				return err
 			}
-			return symlink.MoveToStore(localPath, storePath)
+			return fileset.MoveToStore(localPath, storePath)
 
 		case 2: // Show diff
 			showDiff(localPath, storePath)
@@ -221,10 +205,8 @@ func handleConflict(localPath, storePath string) error {
 }
 
 func showDiff(localPath, storePath string) {
-	// Use git diff for nice formatting
 	output, err := git.Run(".", "diff", "--no-index", storePath, localPath)
 	if err != nil {
-		// git diff returns exit code 1 when files differ, which is expected
 		fmt.Println(output)
 		return
 	}
@@ -244,6 +226,15 @@ func filesEqual(path1, path2 string) (bool, error) {
 	info2, err := os.Stat(path2)
 	if err != nil {
 		return false, err
+	}
+
+	// Check if both are symlinks with same target
+	linfo1, _ := os.Lstat(path1)
+	linfo2, _ := os.Lstat(path2)
+	if linfo1.Mode()&os.ModeSymlink != 0 && linfo2.Mode()&os.ModeSymlink != 0 {
+		target1, _ := os.Readlink(path1)
+		target2, _ := os.Readlink(path2)
+		return target1 == target2, nil
 	}
 
 	// If both are directories, compare recursively
@@ -283,7 +274,6 @@ func dirsEqual(dir1, dir2 string) (bool, error) {
 		return false, nil
 	}
 
-	// Create map for dir2 entries
 	entryMap := make(map[string]os.DirEntry)
 	for _, e := range entries2 {
 		entryMap[e.Name()] = e

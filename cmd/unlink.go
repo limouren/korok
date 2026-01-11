@@ -3,10 +3,12 @@ package cmd
 import (
 	"fmt"
 	"path/filepath"
+	"sort"
 
+	"github.com/limouren/korok/internal/fileset"
 	"github.com/limouren/korok/internal/project"
 	"github.com/limouren/korok/internal/store"
-	"github.com/limouren/korok/internal/symlink"
+	"github.com/limouren/korok/internal/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -39,28 +41,57 @@ func runUnlink(cmd *cobra.Command, args []string) error {
 
 	storePath := s.ProjectPath(projectName)
 
-	// Get tracked files from exclude
-	trackedFiles, err := project.GetExcludedFiles(repoRoot)
+	// Load config for patterns
+	cfg, err := s.LoadConfig()
 	if err != nil {
 		return err
 	}
+	patterns := cfg.EffectivePatterns()
 
-	if len(trackedFiles) == 0 {
+	// Collect both file sets
+	storeFiles, err := fileset.CollectStore(storePath)
+	if err != nil {
+		return fmt.Errorf("failed to collect store files: %w", err)
+	}
+
+	projectFiles, err := fileset.Collect(repoRoot, patterns, defaultSkipDirs)
+	if err != nil {
+		return fmt.Errorf("failed to collect project files: %w", err)
+	}
+
+	// Compute states
+	states := fileset.ComputeStates(storeFiles, projectFiles, repoRoot, storePath)
+
+	// Filter to only linked files
+	var linkedStates []fileset.State
+	for _, state := range states {
+		if state.IsLinked {
+			linkedStates = append(linkedStates, state)
+		}
+	}
+
+	if len(linkedStates) == 0 {
 		fmt.Println("No files to unlink")
 		return nil
 	}
 
-	// Copy each file back
-	for _, relPath := range trackedFiles {
-		localPath := filepath.Join(repoRoot, relPath)
-		storeFilePath := filepath.Join(storePath, relPath)
+	// Sort for consistent output
+	sort.Slice(linkedStates, func(i, j int) bool {
+		return linkedStates[i].RelPath < linkedStates[j].RelPath
+	})
 
-		if symlink.IsSymlinkTo(localPath, storeFilePath) {
-			if err := symlink.Remove(localPath, true); err != nil {
-				return fmt.Errorf("failed to unlink %s: %w", relPath, err)
-			}
-			fmt.Printf("  ✓ %s\n", relPath)
+	// Unlink each file
+	var unlinkedFiles []string
+	for _, state := range linkedStates {
+		projectPath := filepath.Join(repoRoot, state.RelPath)
+		storeFilePath := filepath.Join(storePath, state.RelPath)
+
+		if err := fileset.CopyFromStore(storeFilePath, projectPath); err != nil {
+			return fmt.Errorf("failed to unlink %s: %w", state.RelPath, err)
 		}
+
+		unlinkedFiles = append(unlinkedFiles, state.RelPath)
+		fmt.Printf("  %s %s\n", ui.Green("✓"), state.RelPath)
 	}
 
 	// Remove entries from .git/info/exclude
@@ -68,7 +99,7 @@ func runUnlink(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("failed to update .git/info/exclude: %w", err)
 	}
 
-	fmt.Printf("\nUnlinked %d files (files remain in store)\n", len(trackedFiles))
+	fmt.Printf("\nUnlinked %d files (files remain in store)\n", len(unlinkedFiles))
 	fmt.Println("\n🍃: \"Buh-bye!\"")
 	return nil
 }
