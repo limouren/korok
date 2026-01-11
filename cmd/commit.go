@@ -38,7 +38,7 @@ func runCommit(cmd *cobra.Command, args []string) error {
 	}
 
 	// Stage changes for this project only
-	projectPath := fmt.Sprintf("projects/%s/", projectName)
+	projectPath := fmt.Sprintf("%s/", projectName)
 	if err := git.Add(s.Path, projectPath); err != nil {
 		return err
 	}
@@ -77,7 +77,7 @@ func generateCommitMessage(storePath, projectName string) string {
 	}
 
 	// Extract just the filenames (without project path prefix)
-	prefix := fmt.Sprintf("projects/%s/", projectName)
+	prefix := fmt.Sprintf("%s/", projectName)
 	var names []string
 	for _, f := range files {
 		name := strings.TrimPrefix(f, prefix)

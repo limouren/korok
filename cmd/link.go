@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/limouren/korok/internal/git"
 	"github.com/limouren/korok/internal/project"
@@ -47,6 +48,11 @@ func runLink(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return fmt.Errorf("could not detect project name (use 'krk link <name>' to specify): %w", err)
 		}
+	}
+
+	// Validate project name
+	if strings.HasPrefix(projectName, ".") {
+		return fmt.Errorf("project name cannot start with a dot: %s", projectName)
 	}
 
 	storePath := s.ProjectPath(projectName)

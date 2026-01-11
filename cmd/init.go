@@ -10,10 +10,14 @@ import (
 )
 
 var initCmd = &cobra.Command{
-	Use:   "init",
+	Use:   "init [remote-url]",
 	Short: "Initialize the korok store",
-	Long:  "Creates ~/.korok as a git repository for storing agent files.",
-	RunE:  runInit,
+	Long: `Creates ~/.korok as a git repository for storing agent files.
+
+If a remote URL is provided, clones the existing repository instead of
+creating a new one. This is useful for setting up korok on a new machine.`,
+	Args: cobra.MaximumNArgs(1),
+	RunE: runInit,
 }
 
 func runInit(cmd *cobra.Command, args []string) error {
@@ -28,14 +32,28 @@ func runInit(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
+	// Clone from remote URL if provided
+	if len(args) == 1 {
+		remoteURL := args[0]
+
+		// Check if store path already exists
+		if s.Exists() {
+			return fmt.Errorf("directory already exists at %s; remove it first to clone", s.Path)
+		}
+
+		fmt.Println("Cloning store from", remoteURL)
+		if err := git.Clone(remoteURL, s.Path); err != nil {
+			return fmt.Errorf("failed to clone repository: %w", err)
+		}
+
+		fmt.Println("Cloned korok store to", s.Path)
+		fmt.Println("\n🌳: \"Ah, you've returned from your travels. Your memories are intact.\"")
+		return nil
+	}
+
 	// Create store directory
 	if err := os.MkdirAll(s.Path, 0755); err != nil {
 		return fmt.Errorf("failed to create store directory: %w", err)
-	}
-
-	// Create projects directory
-	if err := os.MkdirAll(s.ProjectsPath(), 0755); err != nil {
-		return fmt.Errorf("failed to create projects directory: %w", err)
 	}
 
 	// Initialize git repo

@@ -29,15 +29,31 @@ func runDiff(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("not in a git repository or no remotes configured: %w", err)
 	}
 
-	// Get diff for this project's directory
-	projectPath := fmt.Sprintf("projects/%s/", projectName)
+	// Get diff for this project's directory (tracked files)
+	projectPath := fmt.Sprintf("%s/", projectName)
 	output, err := git.Diff(s.Path, projectPath)
 	if err != nil {
 		return err
 	}
 
 	if output != "" {
-		fmt.Print(output)
+		fmt.Println(output)
+	}
+
+	// Also show untracked (new) files
+	untracked, err := git.UntrackedFiles(s.Path, projectPath)
+	if err != nil {
+		return err
+	}
+
+	for _, file := range untracked {
+		diff, err := git.DiffNewFile(s.Path, file)
+		if err != nil {
+			return err
+		}
+		if diff != "" {
+			fmt.Print(diff)
+		}
 	}
 
 	return nil

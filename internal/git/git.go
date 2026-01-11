@@ -31,6 +31,18 @@ func Init(dir string) error {
 	return err
 }
 
+// Clone clones a repository to the given directory
+func Clone(url, dir string) error {
+	cmd := exec.Command("git", "clone", url, dir)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("git clone: %s", strings.TrimSpace(stderr.String()))
+	}
+	return nil
+}
+
 // IsRepo returns true if the directory is a git repository
 func IsRepo(dir string) bool {
 	_, err := Run(dir, "rev-parse", "--git-dir")
@@ -101,6 +113,43 @@ func Diff(dir string, paths ...string) (string, error) {
 	return Run(dir, args...)
 }
 
+// UntrackedFiles returns untracked files under the given path prefix
+// Uses -uall to show individual files even in untracked directories
+func UntrackedFiles(dir, pathPrefix string) ([]string, error) {
+	output, err := Run(dir, "status", "--porcelain", "-uall", "--", pathPrefix)
+	if err != nil {
+		return nil, err
+	}
+	if output == "" {
+		return nil, nil
+	}
+
+	var untracked []string
+	for _, line := range strings.Split(output, "\n") {
+		if len(line) >= 3 && line[0] == '?' && line[1] == '?' {
+			// Untracked file: "?? path/to/file"
+			path := strings.TrimSpace(line[3:])
+			untracked = append(untracked, path)
+		}
+	}
+	return untracked, nil
+}
+
+// DiffNewFile generates a diff for an untracked file (shows as new file)
+func DiffNewFile(dir, path string) (string, error) {
+	// Use git diff --no-index to show new file content as a diff
+	cmd := exec.Command("git", "diff", "--no-index", "--", "/dev/null", path)
+	cmd.Dir = dir
+
+	var stdout bytes.Buffer
+	cmd.Stdout = &stdout
+
+	// git diff --no-index exits with 1 when files differ, which is expected
+	cmd.Run()
+
+	return stdout.String(), nil
+}
+
 // Status returns the git status output
 func Status(dir string, porcelain bool) (string, error) {
 	args := []string{"status"}
@@ -138,25 +187,30 @@ func Pull(dir string) error {
 
 // HasStagedChanges returns true if there are staged changes
 func HasStagedChanges(dir string) (bool, error) {
-	output, err := Run(dir, "diff", "--cached", "--quiet")
+	cmd := exec.Command("git", "diff", "--cached", "--quiet")
+	cmd.Dir = dir
+	err := cmd.Run()
 	if err != nil {
-		// Exit code 1 means there are changes
-		if strings.Contains(err.Error(), "exit status 1") {
+		// Exit code 1 means there are changes (not an error)
+		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 1 {
 			return true, nil
 		}
-		return false, err
+		return false, fmt.Errorf("git diff --cached --quiet: %w", err)
 	}
-	return output != "", nil
+	return false, nil
 }
 
 // HasUnstagedChanges returns true if there are unstaged changes
 func HasUnstagedChanges(dir string) (bool, error) {
-	_, err := Run(dir, "diff", "--quiet")
+	cmd := exec.Command("git", "diff", "--quiet")
+	cmd.Dir = dir
+	err := cmd.Run()
 	if err != nil {
-		if strings.Contains(err.Error(), "exit status 1") {
+		// Exit code 1 means there are changes (not an error)
+		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 1 {
 			return true, nil
 		}
-		return false, err
+		return false, fmt.Errorf("git diff --quiet: %w", err)
 	}
 	return false, nil
 }
