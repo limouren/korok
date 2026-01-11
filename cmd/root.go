@@ -30,6 +30,5 @@ func init() {
 	rootCmd.AddCommand(statusCmd)
 	rootCmd.AddCommand(diffCmd)
 	rootCmd.AddCommand(commitCmd)
-	rootCmd.AddCommand(pushCmd)
-	rootCmd.AddCommand(pullCmd)
+	rootCmd.AddCommand(gitCmd)
 }
