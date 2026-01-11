@@ -8,7 +8,7 @@ import (
 )
 
 var rootCmd = &cobra.Command{
-	Use:   "korok",
+	Use:   "krk",
 	Short: "Manage agent configuration files across projects",
 	Long: `Korok manages agent configuration files (AGENTS.md, CLAUDE.md, .cursor/, etc.)
 across multiple projects, storing them in a central git repository while

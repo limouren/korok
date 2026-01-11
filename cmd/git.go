@@ -38,7 +38,7 @@ func runGitPush(cmd *cobra.Command, args []string) error {
 	}
 
 	if !s.Exists() {
-		return fmt.Errorf("store not initialized. Run 'korok init' first")
+		return fmt.Errorf("store not initialized. Run 'krk init' first")
 	}
 
 	if err := git.Push(s.Path); err != nil {
@@ -46,7 +46,7 @@ func runGitPush(cmd *cobra.Command, args []string) error {
 		if strings.Contains(errStr, "rejected") ||
 			strings.Contains(errStr, "fetch first") ||
 			strings.Contains(errStr, "non-fast-forward") {
-			fmt.Println("Hint: Run 'korok git pull' first to sync with remote")
+			fmt.Println("Hint: Run 'krk git pull' first to sync with remote")
 			fmt.Println("\n🍃: \"I've been hearing that Korok Forest has been really weird lately...\"")
 		}
 		return fmt.Errorf("push failed: %w", err)
@@ -63,7 +63,7 @@ func runGitPull(cmd *cobra.Command, args []string) error {
 	}
 
 	if !s.Exists() {
-		return fmt.Errorf("store not initialized. Run 'korok init' first")
+		return fmt.Errorf("store not initialized. Run 'krk init' first")
 	}
 
 	if _, err := git.Run(s.Path, "pull", "--rebase"); err != nil {

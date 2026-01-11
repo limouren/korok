@@ -29,7 +29,7 @@ func runLink(cmd *cobra.Command, args []string) error {
 	}
 
 	if !s.Exists() {
-		return fmt.Errorf("store not initialized. Run 'korok init' first")
+		return fmt.Errorf("store not initialized. Run 'krk init' first")
 	}
 
 	repoRoot, err := getCurrentRepoRoot()
@@ -44,7 +44,7 @@ func runLink(cmd *cobra.Command, args []string) error {
 	} else {
 		projectName, err = project.DetectName(repoRoot)
 		if err != nil {
-			return fmt.Errorf("could not detect project name (use 'korok link <name>' to specify): %w", err)
+			return fmt.Errorf("could not detect project name (use 'krk link <name>' to specify): %w", err)
 		}
 	}
 

@@ -30,7 +30,7 @@ func runCommit(cmd *cobra.Command, args []string) error {
 	}
 
 	if !s.Exists() {
-		return fmt.Errorf("store not initialized. Run 'korok init' first")
+		return fmt.Errorf("store not initialized. Run 'krk init' first")
 	}
 
 	// Stage all changes

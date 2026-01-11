@@ -1,4 +1,4 @@
-BINARY := korok
+BINARY := krk
 INSTALL_PATH := ~/.local/bin
 
 .PHONY: build install uninstall clean test
