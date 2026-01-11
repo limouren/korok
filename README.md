@@ -20,7 +20,25 @@ Korok tracks your agent files in a separate git repository (`~/.korok`), invisib
 
 ## Installation
 
-Download from [GitHub Releases](https://github.com/limouren/korok/releases), or:
+### macOS
+
+```bash
+curl -fsSL https://github.com/limouren/korok/releases/latest/download/krk-darwin-$(uname -m | sed 's/x86_64/amd64/') -o krk
+chmod +x krk
+mv krk ~/.local/bin/
+```
+
+Make sure `~/.local/bin` is in your `PATH`.
+
+### Linux
+
+```bash
+curl -fsSL https://github.com/limouren/korok/releases/latest/download/krk-linux-$(uname -m | sed 's/x86_64/amd64/' | sed 's/aarch64/arm64/') -o krk
+chmod +x krk
+mv krk ~/.local/bin/
+```
+
+### From source
 
 ```bash
 go install github.com/limouren/korok@latest
