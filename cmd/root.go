@@ -7,12 +7,16 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// Version is set at build time via -ldflags
+var Version = "dev"
+
 var rootCmd = &cobra.Command{
-	Use:   "krk",
-	Short: "Manage agent configuration files across projects",
-	Long: `Korok manages agent configuration files (AGENTS.md, CLAUDE.md, .cursor/, etc.)
+	Use:     "krk",
+	Short:   "Manage agent configuration files across projects",
+	Long:    `Korok manages agent configuration files (AGENTS.md, CLAUDE.md, .cursor/, etc.)
 across multiple projects, storing them in a central git repository while
 keeping them invisible to other developers.`,
+	Version: Version,
 }
 
 // Execute runs the root command
