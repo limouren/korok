@@ -102,68 +102,77 @@ func runLink(cmd *cobra.Command, args []string) error {
 	})
 
 	// Process each file
-	var linkedFiles []string
+	var allFiles []string
+	var newlyLinked int
 	for _, state := range states {
 		projectPath := filepath.Join(repoRoot, state.RelPath)
 		storeFilePath := filepath.Join(storePath, state.RelPath)
 
-		err := processState(state, projectPath, storeFilePath)
+		changed, err := processState(state, projectPath, storeFilePath)
 		if err != nil {
 			return fmt.Errorf("failed to process %s: %w", state.RelPath, err)
 		}
 
-		linkedFiles = append(linkedFiles, state.RelPath)
-		fmt.Printf("  %s %s\n", ui.Green("✓"), state.RelPath)
+		allFiles = append(allFiles, state.RelPath)
+		if changed {
+			newlyLinked++
+			fmt.Printf("  %s %s\n", ui.Green("✓"), state.RelPath)
+		}
 	}
 
 	// Update .git/info/exclude
-	if err := project.UpdateExclude(repoRoot, linkedFiles); err != nil {
+	if err := project.UpdateExclude(repoRoot, allFiles); err != nil {
 		return fmt.Errorf("failed to update .git/info/exclude: %w", err)
 	}
 
-	fmt.Printf("\nLinked %d files for project '%s'\n", len(linkedFiles), projectName)
-	if len(linkedFiles) > 0 {
+	if newlyLinked == 0 {
+		fmt.Printf("Already linked: %d files for project '%s'\n", len(allFiles), projectName)
+	} else if newlyLinked == len(allFiles) {
+		fmt.Printf("\nLinked %d files for project '%s'\n", newlyLinked, projectName)
+		fmt.Println("\n🍃: \"Yahaha! You found me!\"")
+	} else {
+		fmt.Printf("\nLinked %d new files (%d total) for project '%s'\n", newlyLinked, len(allFiles), projectName)
 		fmt.Println("\n🍃: \"Yahaha! You found me!\"")
 	}
 	return nil
 }
 
-func processState(state fileset.State, projectPath, storePath string) error {
+func processState(state fileset.State, projectPath, storePath string) (changed bool, err error) {
 	// Already linked - nothing to do
 	if state.IsLinked {
-		return nil
+		return false, nil
 	}
 
 	// Only in store - create symlink in project
 	if state.InStore && !state.InProject {
-		return fileset.CreateSymlink(storePath, projectPath)
+		return true, fileset.CreateSymlink(storePath, projectPath)
 	}
 
 	// Only in project - move to store, create symlink
 	if state.InProject && !state.InStore {
-		return fileset.MoveToStore(projectPath, storePath)
+		return true, fileset.MoveToStore(projectPath, storePath)
 	}
 
 	// Both exist but not linked - conflict
 	if state.InStore && state.InProject && !state.IsLinked {
 		same, err := filesEqual(projectPath, storePath)
 		if err != nil {
-			return err
+			return false, err
 		}
 
 		if same {
 			// Same content - just create symlink
 			if err := os.RemoveAll(projectPath); err != nil {
-				return err
+				return false, err
 			}
-			return fileset.CreateSymlink(storePath, projectPath)
+			return true, fileset.CreateSymlink(storePath, projectPath)
 		}
 
 		// Conflict - prompt user
-		return handleConflict(projectPath, storePath)
+		return true, handleConflict(projectPath, storePath)
 	}
 
-	return nil
+	return false, nil
 }
 
 func handleConflict(localPath, storePath string) error {
